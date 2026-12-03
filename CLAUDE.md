@@ -19,7 +19,8 @@ Dettagli in **LEGGIMI.txt** (guida + versioni dalla 3.54, circa 8.000 token): le
 - Il cliente salva `data/testi.json`, `data/immagini.json`, `data/gallerie.json` dall'area riservata (`area-riservata.html` + Worker in `worker/`): fai sempre `git pull` prima di lavorare.
 - Testi con `data-testo`, foto con `data-slot` e gallerie si cambiano nei JSON, **non nell'HTML**: il generatore li riscrive.
 - Ogni foto/video/testo è indipendente: modificare una sezione non deve mai toccare altre sezioni o pagine (unica eccezione: i sottomenu della navbar).
-- È il modello della skill `area-ris` e della mappa «Dove siamo» (`mappa-uni`; dalla versione 3.34 la mappa è come Rain Ink 6.26, che resta la sorgente della skill): una miglioria qui va riportata anche nelle skill e, se serve, in Rain Ink (~/Documents/work/Sites/rainInk).
+- Area riservata: dalla 3.61 segue il modello **ar 1.0** della skill `area-ris` (`~/.claude/skills/area-ris/modello`, siti in `SITI.md`), che non è più una copia di Olimp. Ogni correzione o miglioria all'area va prima nel modello, poi qui; le parti solo di Olimp (area clienti, due password, pagine non online) restano qui. Verifica con `bash ~/.claude/skills/area-ris/strumenti/verifica.sh .`.
+- Mappa «Dove siamo»: dalla 3.34 è come Rain Ink 6.26, che resta la sorgente della skill `mappa-uni`: una miglioria qui va riportata anche nella skill e, se serve, in Rain Ink (~/Documents/work/Sites/rainInk).
 
 ## Foto del cliente
 - Foto in `images/<nome-pagina>/`, nomi minuscoli col nome del modello (es. `modello-frame.jpg`), ridotte a 1600 px qualità 80 (`sips`); mai inventare nomi di modelli.

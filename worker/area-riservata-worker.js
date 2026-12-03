@@ -63,6 +63,11 @@ const FOTO_VALIDA = /^images\/(?!guida\/|non-usate\/)[a-z0-9-]{1,60}\/(?:[a-z0-9
 export default {
   async fetch(request, env) {
     const cors = intestazioniCors(request, env);
+    // solo connessioni sicure: niente http (password e accesso viaggerebbero in chiaro)
+    if (schema(request) !== "https") return json({ errore: "Usa l'indirizzo sicuro (https)" }, 403, cors);
+    // dal browser si accetta solo l'area riservata del sito (origini in ORIGINS, tutte https)
+    const origine = request.headers.get("Origin");
+    if (origine && !origini(env).includes(origine)) return json({ errore: "Origine non ammessa" }, 403, cors);
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
     try {
       const url = new URL(request.url);
@@ -80,8 +85,9 @@ export default {
       if (request.method === "POST" && url.pathname === "/carica-pdf") return await caricaPdf(url, request, env, cors);
       return json({ errore: "Indirizzo non valido" }, 404, cors);
     } catch (e) {
-      const stato = e && e.stato ? e.stato : 500;
-      return json({ errore: e && e.utente ? e.message : "Errore del servizio, riprova tra poco" }, stato, cors);
+      // un 401 vuol dire solo «accesso scaduto»: nessun altro rifiuto deve far uscire chi lavora (ar 1.0)
+      const stato = e && e.stato ? (e.stato === 401 ? 502 : e.stato) : 500;
+      return json({ errore: e && e.utente ? e.message : "Errore del servizio, riprova tra poco", ...(e && e.conflitto ? { conflitto: true } : {}) }, stato, cors);
     }
   },
 };
@@ -418,6 +424,7 @@ async function salva(request, env, cors) {
   // fino a 3 tentativi se nel frattempo il ramo è cambiato
   for (let tentativo = 0; tentativo < 3; tentativo++) {
     const { sha, gallerie: galPrima, immagini: immPrima, testi: testiPrima } = await statoAttuale(env);
+    controllaPrima(corpo.prima, { gallerie: galPrima, immagini: immPrima, testi: testiPrima });
     for (const id of Object.keys(testiScelti))
       if (!testiPrima.some((v) => v.id === id)) throw errore("Testo sconosciuto: ricarica la pagina", 400);
     const testi = testiPrima.map((v) => {
@@ -516,14 +523,34 @@ async function gh(env, percorso, metodo = "GET", corpo) {
     headers: { ...intestazioniGh(env), ...(corpo ? { "Content-Type": "application/json" } : {}) },
     body: corpo ? JSON.stringify(corpo) : undefined,
   });
-  if (!r.ok) { const e = new Error(`GitHub ${r.status}`); e.stato = r.status; throw e; }
+  if (!r.ok) {
+    // ar 1.0: se GitHub rifiuta la chiave (scaduta, cancellata, senza permessi) o è occupato, un messaggio
+    // chiaro e mai un 401, che la pagina leggerebbe come «accesso scaduto» facendo uscire chi lavora
+    if (r.status === 401) throw errore("Il sito non riesce più a salvare: il collegamento con GitHub non è valido (chiave scaduta o cancellata). Avvisa chi cura il sito.", 502);
+    if (r.status === 403 || r.status === 429) {
+      if (r.headers.get("x-ratelimit-remaining") === "0" || r.headers.get("retry-after")) throw errore("GitHub è occupato in questo momento: riprova tra qualche minuto.", 503);
+      throw errore("Il sito non riesce a salvare: il collegamento con GitHub non ha i permessi giusti. Avvisa chi cura il sito.", 502);
+    }
+    const e = new Error(`GitHub ${r.status}`); e.stato = r.status; throw e;
+  }
   return r.status === 204 ? null : r.json();
 }
 
 /* ---------- utilità ---------- */
 
+// solo le origini https di ORIGINS (un indirizzo http scritto per sbaglio viene ignorato)
+function origini(env) {
+  return String(env.ORIGINS || "").split(",").map((s) => s.trim()).filter((s) => s.startsWith("https://"));
+}
+
+// schema con cui è arrivata la richiesta (Cloudflare lo scrive in cf-visitor)
+function schema(request) {
+  try { const v = JSON.parse(request.headers.get("cf-visitor") || "{}"); if (v.scheme) return v.scheme; } catch (e) {}
+  return new URL(request.url).protocol.replace(":", "");
+}
+
 function intestazioniCors(request, env) {
-  const ammessi = String(env.ORIGINS || "").split(",").map((s) => s.trim()).filter(Boolean);
+  const ammessi = origini(env);
   const origine = request.headers.get("Origin") || "";
   return {
     "Access-Control-Allow-Origin": ammessi.includes(origine) ? origine : (ammessi[0] || "null"),
@@ -536,6 +563,36 @@ function intestazioniCors(request, env) {
 
 function json(dati, stato, cors) {
   return new Response(JSON.stringify(dati), { status: stato, headers: { ...cors, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
+}
+
+/* ---------- ar 1.0: niente salvataggi sopra le modifiche degli altri ----------
+ * La pagina manda solo le voci che ha cambiato e, in «prima», com'erano quando le ha lette. Se
+ * intanto sul sito sono cambiate (un altro dispositivo, chi cura il sito) non si salva nulla: la
+ * pagina ricarica i contenuti e chi scrive rifà la modifica. Le pagine vecchie non mandano «prima»
+ * e salvano come sempre. */
+function forma(x) { // confronto che non dipende dall'ordine dei campi né dai campi vuoti
+  return JSON.stringify(x, (k, v) => (v && typeof v === "object" && !Array.isArray(v)
+    ? Object.fromEntries(Object.keys(v).filter((c) => v[c] != null && v[c] !== "").sort().map((c) => [c, v[c]])) : v));
+}
+function conflitto() {
+  const e = errore("Nel frattempo questo contenuto è stato cambiato da un'altra parte (da un altro dispositivo o da chi cura il sito): ricarica la pagina e rifai la modifica.", 409);
+  e.conflitto = true;
+  return e;
+}
+function controllaPrima(prima, ora) {
+  if (!prima || typeof prima !== "object") return;
+  for (const [nome, voci] of Object.entries(prima.gallerie || {}))
+    if (forma((ora.gallerie || {})[nome] || []) !== forma(voci)) throw conflitto();
+  for (const k of ["lavori", "ruota", "studio", "video"]) // elenchi a sé (Rain Ink)
+    if (Array.isArray(prima[k]) && forma(ora[k] || []) !== forma(prima[k])) throw conflitto();
+  for (const [id, p] of Object.entries(prima.immagini || {})) {
+    const s = (ora.immagini || []).find((v) => v.id === id);
+    if (!s || forma({ foto: s.foto, alt: s.alt }) !== forma({ foto: p && p.foto, alt: p && p.alt })) throw conflitto();
+  }
+  for (const [id, p] of Object.entries(prima.testi || {})) {
+    const s = (ora.testi || []).find((v) => v.id === id);
+    if (!s || String(s.testo || "") !== String(p)) throw conflitto();
+  }
 }
 
 function errore(messaggio, stato) { const e = new Error(messaggio); e.stato = stato; e.utente = true; return e; }

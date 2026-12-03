@@ -447,3 +447,27 @@ ricerca, quando serve sapere perché una cosa è fatta in un certo modo).
                    delle gallerie (object-fit: cover, anche in :hover, che sull'iPhone resta attivo dopo
                    il tocco) li ritagliava sopra e sotto; ora per queste foto vince «contain», con
                    1rem di margine intorno. style.css?v=212.
+
+3.61 (03/12/2026)  Area riservata allineata al modello ar 1.0 della skill area-ris (che da oggi non è
+                   più una copia di Olimp ma un modello a sé: le parti solo di Olimp, cioè area clienti,
+                   due password e pagine non online, restano qui):
+                   - si salva solo quello che è cambiato, con il valore che c'era quando la pagina l'ha
+                     letto; se intanto è cambiato da un'altra parte (un altro dispositivo del cliente o
+                     una modifica fatta a mano nei JSON) il Worker non salva, la pagina lo dice («Nel
+                     frattempo questo contenuto è stato cambiato da un'altra parte…») e ricarica i
+                     contenuti. Prima ogni salvataggio rimandava tutte le gallerie, le foto e i testi
+                     com'erano all'apertura della pagina: poteva riportare indietro modifiche fatte nel
+                     frattempo e cancellare una foto appena caricata da un altro dispositivo;
+                   - tornando sulla pagina dopo almeno un minuto i contenuti si rileggono da soli;
+                   - se GitHub rifiuta il collegamento (chiave non valida o senza permessi) la pagina lo
+                     dice chiaramente invece di far uscire con «Accesso scaduto» a ogni tentativo;
+                   - le anteprime («Come si vedrà sul sito», misure delle foto) aprono sempre la pagina
+                     online di adesso, mai quella tenuta in memoria dal browser (come nemesiWeb 3.75);
+                   - Worker solo https e solo dall'indirizzo del sito (ORIGINS), come nemesiWeb;
+                   - pubblica.yml con le azioni di GitHub nuove (Node 24).
+                   Worker nuovo pronto in worker/, DA PUBBLICARE su Cloudflare (npx wrangler deploy da
+                   worker/): la pagina nuova funziona anche con quello di prima (manda già solo le
+                   modifiche); controllo dei conflitti ed errori chiari partono col Worker nuovo.
+                   Verificato con verifica.sh della
+                   skill: generatore, Worker con GitHub finto, pagina in Chrome (testi, gallerie, foto
+                   fisse, conflitti, rilettura) e le prove di menu, testi, password e blocco come prima.
