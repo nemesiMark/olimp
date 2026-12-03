@@ -465,9 +465,8 @@ ricerca, quando serve sapere perché una cosa è fatta in un certo modo).
                      online di adesso, mai quella tenuta in memoria dal browser (come nemesiWeb 3.75);
                    - Worker solo https e solo dall'indirizzo del sito (ORIGINS), come nemesiWeb;
                    - pubblica.yml con le azioni di GitHub nuove (Node 24).
-                   Worker nuovo pronto in worker/, DA PUBBLICARE su Cloudflare (npx wrangler deploy da
-                   worker/): la pagina nuova funziona anche con quello di prima (manda già solo le
-                   modifiche); controllo dei conflitti ed errori chiari partono col Worker nuovo.
-                   Verificato con verifica.sh della
+                   Worker pubblicato su Cloudflare lo stesso giorno, subito dopo il sito (la pagina
+                   nuova funzionava anche con quello di prima); controllato online: risponde dal sito e
+                   rifiuta gli altri indirizzi. Verificato con verifica.sh della
                    skill: generatore, Worker con GitHub finto, pagina in Chrome (testi, gallerie, foto
                    fisse, conflitti, rilettura) e le prove di menu, testi, password e blocco come prima.
