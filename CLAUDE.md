@@ -30,6 +30,8 @@ Dettagli in **LEGGIMI.txt** (guida + versioni dalla 3.54, circa 8.000 token): le
 ## Area riservata con due password (dalla 3.54)
 - All'ingresso l'interruttore «Modalità admin» (spento di partenza). Spento: password dei clienti, solo area download (PDF consegnati dal Worker, `downloads/` non si pubblica). Acceso: password dell'amministratore, modifica tutto.
 - La password dei clienti la imposta l'admin nella scheda «Area download» (KV DATI, voce `password-clienti`). Dopo ogni modifica a `worker/` serve `npx wrangler deploy` dalla cartella `worker/`.
+- I PDF dell'area download (catalogo, guida) stanno nel KV DATI del Worker (voci `pdf:catalogo.pdf`, `pdf:guida.pdf`), **mai nel repository**: è pubblico e chiunque li scaricherebbe da GitHub (3.63). `downloads/` è in `.gitignore`.
+- Accesso all'area: scade dopo 3 ore senza usarla, si rinnova da solo finché si lavora; tentativi sbagliati contati per indirizzo IP (ar 1.1, 3.63).
 
 ## Pagine non online (dalla 3.53)
 - Prodotti per lo studio, Custodie, Linea New Born, Album eventi, Area download e (dalla 3.58, commenti «NON ONLINE (3.58)») le due linee Cuoio Amarcord & Islandese restano nel repository ma non si pubblicano: elenco in `scripts/non-online.txt`, link commentati con «NON ONLINE (3.53)», testi con «nascosto» in `data/testi.json`. L'area download si apre solo dall'area riservata.

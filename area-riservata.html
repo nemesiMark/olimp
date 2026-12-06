@@ -10,7 +10,7 @@
 <meta name="ar-api" content="https://olimp-area-riservata.nemesi-mark.workers.dev">
 <meta name="ar-repo" content="nemesiMark/olimp">
 <meta name="ar-branch" content="main">
-<meta name="ar-versione" content="1.0">
+<meta name="ar-versione" content="1.1">
 <link rel="icon" type="image/svg+xml" href="images/comune/logo-olimp.svg">
 <link rel="apple-touch-icon" href="images/comune/logo-olimp.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -864,7 +864,7 @@ input[type=text],input[type=password]{border-radius:3px;background:#fff;border-c
         return fetch(API + '/carica-pdf?f=' + encodeURIComponent(nome), { method: 'POST', headers: { 'Content-Type': 'text/plain', Authorization: 'Bearer ' + token }, body: b64 })
           .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) {
             if (r.status === 401) { esci(); throw new Error('Accesso scaduto, entra di nuovo'); }
-            if (!r.ok) throw new Error(d.errore || 'Errore ' + r.status); return d; }); }, function () { throw new Error('Nessuna connessione, riprova'); });
+            rinnova(r); if (!r.ok) throw new Error(d.errore || 'Errore ' + r.status); return d; }); }, function () { throw new Error('Nessuna connessione, riprova'); });
       }).then(function () { fineSalva(true, '', null, T); }, function (e) { fineSalva(false, e.message, null, T); });
   }
   function scaricaPdf(file, bottone) {
@@ -872,7 +872,7 @@ input[type=text],input[type=password]{border-radius:3px;background:#fff;border-c
     bottone.disabled = true; bottone.textContent = 'Download in corso…'; if (err) err.textContent = '';
     return fetch(API + '/download?f=' + encodeURIComponent(nome), { headers: { Authorization: 'Bearer ' + token } }).then(function (r) {
       if (r.status === 401) { esci(); throw new Error('Accesso scaduto, entra di nuovo'); }
-      if (!r.ok) return r.json().catch(function () { return {}; }).then(function (d) { throw new Error(d.errore || 'Download non riuscito'); });
+      rinnova(r); if (!r.ok) return r.json().catch(function () { return {}; }).then(function (d) { throw new Error(d.errore || 'Download non riuscito'); });
       return r.blob();
     }, function () { throw new Error('Nessuna connessione, riprova'); }).then(function (b) {
       var u = URL.createObjectURL(b), a = document.createElement('a'); a.href = u; a.download = nome;
@@ -882,6 +882,14 @@ input[type=text],input[type=password]{border-radius:3px;background:#fff;border-c
   }
 
   /* ---------- chiamate al servizio ---------- */
+  /* ar 1.1: l'accesso scade dopo 3 ore senza usare l'area; finché si lavora il Worker manda un
+     accesso nuovo (X-Accesso) che prende il posto del vecchio */
+  function rinnova(r) {
+    var t = r.headers.get('X-Accesso'), s = Number(r.headers.get('X-Accesso-Scade'));
+    if (!t || !s || !token) return;
+    var m = mem.get('ar-token') || {};
+    token = t; mem.set('ar-token', { token: t, scade: s, ruolo: m.ruolo });
+  }
   function chiama(percorso, corpo) {
     return fetch(API + percorso, {
       method: corpo ? 'POST' : 'GET',
@@ -890,6 +898,7 @@ input[type=text],input[type=password]{border-radius:3px;background:#fff;border-c
     }).then(function (r) {
       return r.json().catch(function () { return {}; }).then(function (d) {
         if (r.status === 401 && percorso !== '/login') { esci(); throw new Error('Accesso scaduto, entra di nuovo'); }
+        rinnova(r);
         if (!r.ok) { var e = new Error(d.errore || 'Errore ' + r.status); e.conflitto = !!d.conflitto; throw e; }
         return d;
       });

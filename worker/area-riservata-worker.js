@@ -20,13 +20,16 @@
  *   KV      DATI             un namespace KV (es. «olimp-area-riservata»). Lì si salva
  *                            l'impronta della password nuova (PBKDF2, mai la password in
  *                            chiaro). Finché nessuno la cambia vale ADMIN_PASSWORD.
- *                            Nello stesso KV si contano i tentativi sbagliati: dopo 5 errori
- *                            l'area riservata si blocca per tutti per 15 minuti.
+ *                            Nello stesso KV si contano i tentativi sbagliati, per indirizzo IP
+ *                            (ar 1.1): dopo 5 errori quell'indirizzo aspetta 15 minuti.
+ *                            Dalla 3.63 nel KV stanno anche i PDF dell'area download
+ *                            (voci «pdf:catalogo.pdf», «pdf:guida.pdf»), fuori dal repository
+ *                            GitHub, che è pubblico.
  * Due modi di entrare (dalla 3.54), scelti con l'interruttore «Modalità admin» della pagina:
  *   admin    password dell'amministratore (sopra): modifica tutto il sito.
  *   cliente  password dei clienti (una sola, uguale per tutti): vede solo l'area download e
- *            scarica i PDF di downloads/, che il Worker legge dal repository (sul sito pubblicato
- *            downloads/ non c'è più). La sceglie l'amministratore dall'area riservata e sta nel
+ *            scarica i PDF, che il Worker legge dal KV DATI (dalla 3.63; prima stavano in downloads/
+ *            del repository, dove chiunque poteva scaricarli). La sceglie l'amministratore dall'area riservata e sta nel
  *            KV DATI alla voce «password-clienti» (impronta PBKDF2). Gli errori dei clienti si
  *            contano a parte, per indirizzo IP: non bloccano mai l'amministratore.
  * Nessuna chiave è scritta in questo file.
@@ -53,7 +56,10 @@ const CARTELLA_FOTO = "images/caricate/";
 const MAX_FOTO_BYTES = 4 * 1024 * 1024;   // dopo il ridimensionamento nel browser sono ~0,3–0,6 MB
 const MAX_FOTO_PER_SALVATAGGIO = 12;
 const MAX_PER_GALLERIA = 80;
-const DURATA_ACCESSO_S = 30 * 24 * 3600;  // 30 giorni
+// accesso (ar 1.1): scade dopo 3 ore senza usare l'area; finché si lavora si rinnova da solo
+// (intestazione X-Accesso nelle risposte, al massimo ogni 5 minuti)
+const DURATA_ACCESSO_S = 3 * 3600;
+const RINNOVO_DOPO_S = 5 * 60;
 const PW_ITERAZIONI = 100000;              // massimo consentito da Cloudflare per PBKDF2
 const PW_MIN = 8, PW_MAX = 128;
 // foto del sito: una cartella di images/ (non guida e non-usate), anche con una sottocartella
@@ -72,18 +78,11 @@ export default {
     try {
       const url = new URL(request.url);
       if (request.method === "POST" && url.pathname === "/login") return await login(request, env, cors);
-      const ruolo = await accessoValido(request, env);
-      if (!ruolo) return json({ errore: "Accesso scaduto, entra di nuovo" }, 401, cors);
-      if (request.method === "GET" && url.pathname === "/area-download") return await leggiAreaDownload(env, cors);
-      if (request.method === "GET" && url.pathname === "/download") return await scarica(url, env, cors);
-      if (ruolo !== "admin") return json({ errore: "Questa parte è solo per l'amministratore" }, 403, cors);
-      if (request.method === "GET" && url.pathname === "/contenuti") return await leggiContenuti(env, cors);
-      if (request.method === "GET" && url.pathname === "/spazio") return await leggiSpazio(env, cors);
-      if (request.method === "POST" && url.pathname === "/salva") return await salva(request, env, cors);
-      if (request.method === "POST" && url.pathname === "/password") return await cambiaPassword(request, env, cors);
-      if (request.method === "POST" && url.pathname === "/password-clienti") return await cambiaPasswordClienti(request, env, cors);
-      if (request.method === "POST" && url.pathname === "/carica-pdf") return await caricaPdf(url, request, env, cors);
-      return json({ errore: "Indirizzo non valido" }, 404, cors);
+      const acc = await accessoValido(request, env);
+      if (!acc) return json({ errore: "Accesso scaduto, entra di nuovo" }, 401, cors);
+      const risposta = await rotta(request, url, env, cors, acc.ruolo);
+      // il cambio password dà già un accesso nuovo (con la versione nuova): lì niente rinnovo
+      return url.pathname === "/password" ? risposta : await rinnova(risposta, acc, env);
     } catch (e) {
       // un 401 vuol dire solo «accesso scaduto»: nessun altro rifiuto deve far uscire chi lavora (ar 1.0)
       const stato = e && e.stato ? (e.stato === 401 ? 502 : e.stato) : 500;
@@ -91,6 +90,19 @@ export default {
     }
   },
 };
+
+async function rotta(request, url, env, cors, ruolo) {
+  if (request.method === "GET" && url.pathname === "/area-download") return await leggiAreaDownload(env, cors);
+  if (request.method === "GET" && url.pathname === "/download") return await scarica(url, env, cors);
+  if (ruolo !== "admin") return json({ errore: "Questa parte è solo per l'amministratore" }, 403, cors);
+  if (request.method === "GET" && url.pathname === "/contenuti") return await leggiContenuti(env, cors);
+  if (request.method === "GET" && url.pathname === "/spazio") return await leggiSpazio(env, cors);
+  if (request.method === "POST" && url.pathname === "/salva") return await salva(request, env, cors);
+  if (request.method === "POST" && url.pathname === "/password") return await cambiaPassword(request, env, cors);
+  if (request.method === "POST" && url.pathname === "/password-clienti") return await cambiaPasswordClienti(request, env, cors);
+  if (request.method === "POST" && url.pathname === "/carica-pdf") return await caricaPdf(url, request, env, cors);
+  return json({ errore: "Indirizzo non valido" }, 404, cors);
+}
 
 /* ---------- accesso ---------- */
 
@@ -129,15 +141,15 @@ async function loginCliente(request, env, cors, corpo) {
   return json({ ...(await nuovoAccesso(env, 0, "cliente", pwc.versione)), ruolo: "cliente" }, 200, cors);
 }
 
-/* tentativi sbagliati: contati tutti insieme nel KV DATI (il sito lo gestisce una persona sola
-   e le modifiche sono rare): dopo MAX_ERRORI l'area riservata si blocca per tutti per
-   BLOCCO_S secondi, da qualunque dispositivo o rete (conta anche la password attuale sbagliata
-   nel cambio password). Senza il KV resta solo il rallentamento di 1,2 secondi. */
+/* tentativi sbagliati: contati nel KV DATI per indirizzo IP (ar 1.1; prima uno solo per tutti, così
+   chiunque poteva bloccare l'amministratore sbagliando apposta): dopo MAX_ERRORI quell'indirizzo
+   aspetta BLOCCO_S secondi (conta anche la password attuale sbagliata nel cambio password).
+   Senza il KV resta solo il rallentamento di 1,2 secondi. */
 const MAX_ERRORI = 5;
 const BLOCCO_S = 15 * 60;
-// amministratore: un contatore solo per tutti; clienti: uno per indirizzo IP
+// amministratore e clienti contati a parte: gli errori dei clienti non bloccano mai l'amministratore
 function chiaveTentativi(request, ruolo) {
-  return ruolo === "cliente" ? "tentativi-clienti:" + (request.headers.get("CF-Connecting-IP") || "?") : "tentativi";
+  return (ruolo === "cliente" ? "tentativi-clienti:" : "tentativi:") + (request.headers.get("CF-Connecting-IP") || "?");
 }
 function messaggioBlocco(s) { const m = Math.max(1, Math.ceil(s / 60)); return `Troppi tentativi sbagliati: per sicurezza riprova tra ${m} ${m === 1 ? "minuto" : "minuti"}`; }
 async function bloccato(request, env, k = chiaveTentativi(request)) {
@@ -229,7 +241,7 @@ async function cambiaPassword(request, env, cors) {
   return json(await nuovoAccesso(env, versione), 200, cors);
 }
 
-// restituisce il ruolo («admin» o «cliente») se l'accesso è valido, altrimenti null
+// se l'accesso è valido restituisce { ruolo («admin» o «cliente»), scade, v, vc }, altrimenti null
 async function accessoValido(request, env) {
   const h = request.headers.get("Authorization") || "";
   const token = h.startsWith("Bearer ") ? h.slice(7) : "";
@@ -238,14 +250,26 @@ async function accessoValido(request, env) {
   if (!(await ugualiCostante(sig, await firma(dati, env)))) return null;
   try {
     const { scade, v, r, vc } = JSON.parse(new TextDecoder().decode(daB64url(dati)));
-    if (!(typeof scade === "number" && scade > Date.now() / 1000)) return null;
+    const ora = Date.now() / 1000;
+    // gli accessi dati prima della 3.63 duravano 30 giorni: oltre le 3 ore non valgono più
+    if (!(typeof scade === "number" && scade > ora && scade <= ora + DURATA_ACCESSO_S + 60)) return null;
     if (r === "cliente") {
       const pwc = await passwordClienti(env);
-      return pwc && vc === pwc.versione ? "cliente" : null;
+      return pwc && vc === pwc.versione ? { ruolo: "cliente", scade, vc } : null;
     }
     const pw = await passwordSalvata(env);
-    return (v || 0) === (pw ? pw.versione : 0) ? "admin" : null;
+    return (v || 0) === (pw ? pw.versione : 0) ? { ruolo: "admin", scade, v: v || 0 } : null;
   } catch { return null; }
+}
+
+// finché si lavora l'accesso si allunga: dopo RINNOVO_DOPO_S dall'ultimo rinnovo la risposta porta
+// un accesso nuovo di DURATA_ACCESSO_S (X-Accesso e X-Accesso-Scade), che la pagina tiene al posto del vecchio
+async function rinnova(risposta, acc, env) {
+  if (acc.scade > Date.now() / 1000 + DURATA_ACCESSO_S - RINNOVO_DOPO_S) return risposta;
+  const n = acc.ruolo === "cliente" ? await nuovoAccesso(env, 0, "cliente", acc.vc) : await nuovoAccesso(env, acc.v);
+  risposta.headers.set("X-Accesso", n.token);
+  risposta.headers.set("X-Accesso-Scade", String(n.scade));
+  return risposta;
 }
 
 async function firma(testo, env) {
@@ -278,16 +302,14 @@ async function leggiAreaDownload(env, cors) {
   return json({ testi: out }, 200, cors);
 }
 
-/* un PDF di downloads/, letto dal repository (fino a 100 MB con il formato «raw» di GitHub) */
-const PDF_VALIDO = /^[A-Za-z0-9][A-Za-z0-9._-]{0,100}\.pdf$/;
+/* un PDF dell'area download, letto dal KV DATI (3.63: nel repository pubblico chiunque poteva scaricarlo) */
 async function scarica(url, env, cors) {
   const nome = url.searchParams.get("f") || "";
-  if (!PDF_VALIDO.test(nome) || nome.includes("..")) throw errore("File non valido", 400);
-  const r = await fetch(`https://api.github.com/repos/${env.REPO}/contents/downloads/${encodeURIComponent(nome)}?ref=${encodeURIComponent(env.BRANCH)}`,
-    { headers: { ...intestazioniGh(env), Accept: "application/vnd.github.raw" } });
-  if (r.status === 404) throw errore("File non trovato", 404);
-  if (!r.ok) throw errore("Download non riuscito, riprova tra poco", 502);
-  return new Response(r.body, { status: 200, headers: { ...cors, "Content-Type": "application/pdf",
+  if (!PDF_CARICABILI.includes(nome)) throw errore("File non valido", 400);
+  if (!env.DATI) throw errore("Download non ancora attivo: manca il collegamento DATI su Cloudflare", 501);
+  const pdf = await env.DATI.get("pdf:" + nome, "stream");
+  if (!pdf) throw errore("File non ancora caricato: avvisa Olimp", 404);
+  return new Response(pdf, { status: 200, headers: { ...cors, "Content-Type": "application/pdf",
     "Content-Disposition": `attachment; filename="${nome}"`, "Cache-Control": "no-store" } });
 }
 
@@ -476,10 +498,10 @@ async function salva(request, env, cors) {
   throw errore("Il sito è stato modificato nello stesso momento, riprova", 409);
 }
 
-/* ---------- PDF dell'area download (3.54) ----------
+/* ---------- PDF dell'area download (3.54, nel KV dalla 3.63) ----------
  * L'amministratore sostituisce catalogo o guida: ?f=catalogo.pdf, corpo = il PDF in base64 (testo
- * semplice, lo prepara il browser: qui non si decodifica, si controlla solo che inizi con «%PDF-»).
- * Un commit per ogni file; il nome resta uguale, così i clienti scaricano subito quello nuovo. */
+ * semplice, lo prepara il browser). Si salva nel KV DATI alla voce «pdf:NOME» (massimo 25 MB per voce),
+ * mai nel repository; il nome resta uguale, così i clienti scaricano subito quello nuovo. */
 const PDF_CARICABILI = ["catalogo.pdf", "guida.pdf"];
 const MAX_PDF_BYTES = 20 * 1024 * 1024;
 async function caricaPdf(url, request, env, cors) {
@@ -489,21 +511,11 @@ async function caricaPdf(url, request, env, cors) {
   if (!b64.startsWith("JVBERi0")) throw errore("Il file non è un PDF", 415); // «%PDF-» in base64
   if (!/^[A-Za-z0-9+/]+={0,2}$/.test(b64)) throw errore("File non valido", 400);
   if (b64.length * 3 / 4 > MAX_PDF_BYTES) throw errore("Il PDF è troppo grande (massimo 20 MB)", 413);
-  const blob = await gh(env, "git/blobs", "POST", { content: b64, encoding: "base64" });
-  for (let tentativo = 0; tentativo < 3; tentativo++) {
-    const ref = await gh(env, `git/ref/heads/${env.BRANCH}`);
-    const commit = await gh(env, `git/commits/${ref.object.sha}`);
-    const albero = await gh(env, "git/trees", "POST", { base_tree: commit.tree.sha,
-      tree: [{ path: "downloads/" + nome, mode: "100644", type: "blob", sha: blob.sha }] });
-    const nuovo = await gh(env, "git/commits", "POST", { message: `Area riservata: nuovo PDF downloads/${nome}`, tree: albero.sha, parents: [ref.object.sha] });
-    try {
-      await gh(env, `git/refs/heads/${env.BRANCH}`, "PATCH", { sha: nuovo.sha, force: false });
-      return json({ ok: true, file: nome, commit: nuovo.sha }, 200, cors);
-    } catch (e) {
-      if (e.stato !== 422) throw e;
-    }
-  }
-  throw errore("Il sito è stato modificato nello stesso momento, riprova", 409);
+  if (!env.DATI) throw errore("Caricamento non ancora attivo: manca il collegamento DATI su Cloudflare", 501);
+  const byte = daB64(b64);
+  const caricato = new Date().toISOString();
+  await env.DATI.put("pdf:" + nome, byte, { metadata: { caricato, byte: byte.length } });
+  return json({ ok: true, file: nome, caricato }, 200, cors);
 }
 
 /* ---------- GitHub ---------- */
@@ -556,6 +568,7 @@ function intestazioniCors(request, env) {
     "Access-Control-Allow-Origin": ammessi.includes(origine) ? origine : (ammessi[0] || "null"),
     "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
     "Access-Control-Allow-Headers": "Authorization, Content-Type",
+    "Access-Control-Expose-Headers": "X-Accesso, X-Accesso-Scade",
     "Access-Control-Max-Age": "86400",
     "Vary": "Origin",
   };

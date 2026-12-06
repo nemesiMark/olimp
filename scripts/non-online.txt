@@ -7,7 +7,8 @@
 /album-eventi.html
 # l'area download si apre solo dall'area riservata (3.53)
 /area-download.html
-# i PDF li consegna il Worker solo a chi è entrato con la password dei clienti o dell'amministratore (3.54)
+# i PDF li consegna il Worker solo a chi è entrato con la password (3.54); dalla 3.63 stanno nel KV
+# del Worker e non più nel repository: la riga resta per sicurezza
 /downloads/
 # pagina «sito in costruzione» da caricare a mano su Netsons (olimpitalia.com), non va su GitHub Pages (3.54)
 /netsons-in-costruzione/

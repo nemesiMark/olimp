@@ -473,3 +473,20 @@ ricerca, quando serve sapere perché una cosa è fatta in un certo modo).
 3.62 (06/12/2026)  Logo (images/comune/logo-olimp.svg): la scritta «album» sotto il marchio ora è
                    bordeaux #AA372E come il riquadro, non più bianca; cambiate solo le 5 lettere,
                    il resto del logo è uguale (vale per navbar, favicon e ovunque si usi il file).
+3.63 (06/12/2026)  Sicurezza dell'area riservata (dopo un controllo completo del sito).
+                   - PDF dell'area download: il repository GitHub è pubblico, quindi catalogo.pdf e
+                     guida.pdf in downloads/ si potevano scaricare da GitHub senza password. Ora
+                     stanno nel KV DATI del Worker (voci «pdf:catalogo.pdf», «pdf:guida.pdf»): il
+                     Worker li consegna solo a chi è entrato e l'admin li sostituisce come prima
+                     dalla scheda «Area download». downloads/ tolta dal repository e messa in
+                     .gitignore. I due PDF attuali sono ancora i file di prova («Test document
+                     Word»), già copiati nel KV; nella cronologia git restano, ma non contengono
+                     nulla di riservato.
+                   - Accesso: scade dopo 3 ore senza usare l'area (prima 30 giorni); finché si
+                     lavora il Worker lo rinnova da solo (intestazioni X-Accesso e X-Accesso-Scade,
+                     rinnova() nella pagina). Gli accessi da 30 giorni già dati non valgono più.
+                   - Tentativi sbagliati contati per indirizzo IP anche per l'amministratore: prima
+                     5 errori di chiunque bloccavano l'area per tutti per 15 minuti.
+                   Area riservata ar 1.1 (modello della skill area-ris aggiornato per primo, prova
+                   del blocco compresa; verifica.sh riuscita su Olimp e sul modello). Worker
+                   pubblicato su Cloudflare e controllato online.
