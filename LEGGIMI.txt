@@ -470,3 +470,6 @@ ricerca, quando serve sapere perché una cosa è fatta in un certo modo).
                    rifiuta gli altri indirizzi. Verificato con verifica.sh della
                    skill: generatore, Worker con GitHub finto, pagina in Chrome (testi, gallerie, foto
                    fisse, conflitti, rilettura) e le prove di menu, testi, password e blocco come prima.
+3.62 (06/12/2026)  Logo (images/comune/logo-olimp.svg): la scritta «album» sotto il marchio ora è
+                   bordeaux #AA372E come il riquadro, non più bianca; cambiate solo le 5 lettere,
+                   il resto del logo è uguale (vale per navbar, favicon e ovunque si usi il file).
