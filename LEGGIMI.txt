@@ -490,3 +490,5 @@ ricerca, quando serve sapere perché una cosa è fatta in un certo modo).
                    Area riservata ar 1.1 (modello della skill area-ris aggiornato per primo, prova
                    del blocco compresa; verifica.sh riuscita su Olimp e sul modello). Worker
                    pubblicato su Cloudflare e controllato online.
+3.64 (11/12/2026)  .gitignore: esclusa la cartella .playwright-mcp/ (log delle prove nel browser),
+                   che in VS Code segnava olimp come modificato. Nessun cambio al sito.

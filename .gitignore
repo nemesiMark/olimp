@@ -1,3 +1,6 @@
 .DS_Store
 # i PDF dell'area download stanno nel KV del Worker, mai nel repository pubblico (3.63)
 downloads/
+
+# log delle prove nel browser (Playwright)
+.playwright-mcp/
