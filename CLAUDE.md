@@ -36,7 +36,7 @@ Dettagli in **LEGGIMI.txt** (guida + versioni dalla 3.54, circa 10.000 token): l
 
 ## In sospeso
 - Dominio definitivo www.olimpitalia.com su hosting Netsons (cPanel; nome utente nella memoria del progetto, non qui: il repository è pubblico): per ora solo la pagina «sito in costruzione» (`netsons-in-costruzione/`). Pubblicare lì il sito intero (FTP da GitHub Actions, ORIGINS del Worker, `DOMINIO-DEL-SITO`) solo dopo l'ok del cliente. La posta di olimpitalia.com sta sullo stesso hosting: non toccarla.
-- Area riservata in PHP per Netsons: solo nel ramo locale `netsons-php-locale` (27/11/2026, mai pushato; dettagli nella memoria del progetto). Al 14/12/2026 non ha le modifiche al Worker di ar 1.0 (3.61) e ar 1.1 (3.63): riportarle in `api/index.php` prima di usarlo.
+- Area riservata in PHP per Netsons: solo nel ramo locale `netsons-php-locale` (27/11/2026, mai pushato; dettagli nella memoria del progetto). Dal 14/12/2026 `api/index.php` è allineato al Worker di ar 1.1 (3.63). Ogni modifica futura al Worker va riportata anche lì. Prima di usarlo: rebase su main.
 - Foto del fotolibro professionale: il cliente pensa di averle mandate, Mark deve recuperarle.
 - Accesso con email + codice (Cloudflare Access) al posto della password: decide il cliente.
 - privacy.html è una bozza; ragione sociale, P.IVA e PDF reali da ricevere (vedi LEGGIMI, «DA COMPLETARE»).
