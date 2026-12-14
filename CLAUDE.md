@@ -10,9 +10,8 @@ Dettagli in **LEGGIMI.txt** (guida + versioni dalla 3.54, circa 8.000 token): le
 - Hero della home (2 foto che scorrono): tutto nel blocco «HERO DELLA HOME (3.41)», l'ultimo di `css/style.css`. Scritte e album stanno in due zone separate (affiancate su schermi larghi, album sopra su schermi stretti o verticali); ogni foto si posiziona da sola in base a `--r` e al riquadro dell'album (`--ax0 --ay0 --ax1 --ay1`). Dopo ogni modifica controllare molte misure di schermo (telefono, tablet, portatile, monitor larghi).
 
 ## Regole di lavoro
-- LEGGIMI, commenti e messaggi di commit in italiano.
 - Ogni modifica va annotata in fondo a LEGGIMI.txt, sezione VERSIONI (aggiungere in coda con `cat >>` o leggendo solo la fine, senza rileggere tutto il file): numero successivo, data (gg/mm/aaaa), descrizione semplice. Se cambiano `css/style.css` o `js/script.js`, aggiorna il `?v=` nelle pagine.
-- Sequenza di commit e push (automatica o con «g»): `git pull --rebase --autostash`, poi `python3 scripts/genera_contenuti.py` (riallinea le pagine ai salvataggi del cliente) e solo dopo `--check`; `git add -A`, commit in italiano (cita le pagine riallineate), `git push`; attendi GitHub Actions e verifica.
+- Sequenza di commit e push (automatica o con «g»): `git pull --rebase --autostash`, poi `python3 scripts/genera_contenuti.py` (riallinea le pagine ai salvataggi del cliente) e solo dopo `--check`; `git add -A`, commit (cita le pagine riallineate), `git push`; attendi GitHub Actions e verifica.
 
 ## Area riservata e contenuti
 - Il cliente salva `data/testi.json`, `data/immagini.json`, `data/gallerie.json` dall'area riservata (`area-riservata.html` + Worker in `worker/`): fai sempre `git pull` prima di lavorare.
